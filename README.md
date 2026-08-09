@@ -1,12 +1,9 @@
 # Availability Forecasting
+![Pipeline diagram](docs/pipeline.png)
+This project predicts per-station availability (for bikes or other vehicles) across cities using a spatial–temporal graph neural network. Each station is modeled as a graph node with numeric and categorical attributes plus a short history of past availability. For each city we build a station graph (K‑nearest neighbours by geolocation), compute time encodings and lagged features, and cache a per-city dataset used by the model.
 
-A pipeline for forecasting bike/vehicle station availability across cities using a
-GAT+GRU graph neural network. A shared foundation model is pretrained across multiple
-cities, then adapted to new cities via transfer learning (fine-tuning or zero-shot),
-so that stations in a city with little or no data can still be predicted using patterns
-learned elsewhere. The pipeline is split into four stages — dataset creation, pretraining,
-transfer learning, and prediction export — all driven by a single [`.env.yaml`](example.env.yaml)
-config file and run through [main.py](main.py).
+![Architecture diagram](docs/architecture.png)
+A multi-head GAT encodes spatial interactions between stations, and a GRU encodes each node's recent temporal window; the two representations are fused and mapped to one or more target predictions (e.g. `n_vehicles`). A single foundation model is pretrained across multiple cities and can then be adapted to new cities via transfer learning (fine-tuning variants) or used in a zero-shot setting.
 
 ## Configuration (`.env.yaml`)
 
