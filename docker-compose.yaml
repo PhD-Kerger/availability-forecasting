@@ -1,0 +1,15 @@
+services:
+  availability-forecasting:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: availability-forecasting
+    working_dir: /workspace
+    tty: true
+    stdin_open: true
+    volumes:
+      - .:/workspace
+      - ./data:/workspace/data
+      - ./models:/workspace/models
+      - ./results:/workspace/results
+    command: bash
