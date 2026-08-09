@@ -1,8 +1,6 @@
 # Availability Forecasting
-![Pipeline diagram](docs/pipeline.png)
 This project predicts per-station availability (for bikes or other vehicles) across cities using a spatial–temporal graph neural network. Each station is modeled as a graph node with numeric and categorical attributes plus a short history of past availability. For each city we build a station graph (K‑nearest neighbours by geolocation), compute time encodings and lagged features, and cache a per-city dataset used by the model.
 
-![Architecture diagram](docs/architecture.png)
 A multi-head GAT encodes spatial interactions between stations, and a GRU encodes each node's recent temporal window; the two representations are fused and mapped to one or more target predictions (e.g. `n_vehicles`). A single foundation model is pretrained across multiple cities and can then be adapted to new cities via transfer learning (fine-tuning variants) or used in a zero-shot setting.
 
 ## Configuration (`.env.yaml`)
