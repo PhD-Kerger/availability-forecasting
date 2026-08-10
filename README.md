@@ -112,6 +112,14 @@ Runs [src/prepare_dataset.py](src/prepare_dataset.py). This is the only stage th
 
 **Output:** `<paths.dataset_cache_dir>/<city>.npz` (one per city) and `<paths.dataset_cache_dir>/vocab.json`. Re-run this step whenever the raw data, `cities`, `features`, `hyperparameters.knn_k`, `hyperparameters.lag_steps` or `hyperparameters.n_time_features` change.
 
+**Note:** We've included example data for the cities of Amstetten, AW-Bike (VRM), Bad Krozingen, and Badalona as `sample_data.tar.gz`. Extract it first:
+
+```bash
+tar -xzf sample_data.tar.gz
+```
+
+You can then run the pipeline with this data without any additional setup, except for copying `example.env.yaml` to `.env.yaml` and adjusting the `paths.data_dir` to point to `sample_data/`.
+
 #### 2. Pretraining (`python main.py train`)
 
 Runs [src/train.py](src/train.py). Requires the dataset cache from step 1 (fails fast with an error if `dataset_cache/vocab.json` is missing).
