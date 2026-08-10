@@ -65,6 +65,7 @@ class Config:
     pretrain_metrics_csv: Path
     finetune_metrics_csv: Path
     zeroshot_metrics_csv: Path
+    predictions_dir:      Path
 
     raw: Dict[str, Any] = field(default_factory=dict, repr=False)
 
@@ -139,5 +140,6 @@ def load_config(path: Path | None = None) -> Config:
         pretrain_metrics_csv=ROOT_DIR / p["pretrain_metrics_csv"],
         finetune_metrics_csv=ROOT_DIR / p["finetune_metrics_csv"],
         zeroshot_metrics_csv=ROOT_DIR / p["zeroshot_metrics_csv"],
+        predictions_dir=ROOT_DIR / p.get("predictions_dir", "results/predictions"),
         raw=raw,
     )

@@ -41,6 +41,9 @@ from .common import (
     safe_city_name,
 )
 from .config import Config, load_config
+from .logger import AFLogger
+
+logger = AFLogger.get_logger(__name__)
 
 # Each fine-tune strategy maps to its freeze configuration, a filename tag and
 # a human-readable description used in log output.
@@ -96,7 +99,7 @@ def _run_finetune(cfg: Config, strategy: str, cat_vocab_sizes: list[int]) -> Non
         finetuned_path = cfg.models_dir / f"{tag}_{safe_city}.pt"
 
         if finetuned_path.exists():
-            print(f"[{city}] already fine-tuned ({strategy}) -> {finetuned_path.name} (skipping)")
+            logger.info("[%s] already fine-tuned (%s) -> %s (skipping)", city, strategy, finetuned_path.name)
             continue
 
         model = build_model(cfg, cat_vocab_sizes)
@@ -104,7 +107,7 @@ def _run_finetune(cfg: Config, strategy: str, cat_vocab_sizes: list[int]) -> Non
 
         ckpt_path = cfg.checkpoint_dir / f"{tag}_{safe_city}.pt"
 
-        print(f"\n[{city}] Fine-tuning ({spec['description']}) from foundation model weights ...")
+        logger.info("[%s] Fine-tuning (%s) from foundation model weights ...", city, spec["description"])
         run_training(
             model,
             {city: city_data_all[city]},
@@ -121,7 +124,7 @@ def _run_finetune(cfg: Config, strategy: str, cat_vocab_sizes: list[int]) -> Non
 
         cfg.models_dir.mkdir(parents=True, exist_ok=True)
         torch.save(model.state_dict(), finetuned_path)
-        print(f"  Saved -> {finetuned_path}")
+        logger.info("[%s] Saved -> %s", city, finetuned_path)
 
 
 def _run_zeroshot(cfg: Config, cat_vocab_sizes: list[int]) -> None:
@@ -133,7 +136,7 @@ def _run_zeroshot(cfg: Config, cat_vocab_sizes: list[int]) -> None:
 
     city_data = load_city_cache(cfg.zeroshot_cities, cfg.dataset_cache_dir)
 
-    print(f"Loaded foundation model + {len(cfg.zeroshot_cities)} zero-shot city(ies)")
+    logger.info("Loaded foundation model + %d zero-shot city(ies)", len(cfg.zeroshot_cities))
 
     for city in cfg.zeroshot_cities:
         metrics = evaluate(model, {city: city_data[city]}, cfg, split="test")
@@ -144,7 +147,7 @@ def _run_zeroshot(cfg: Config, cat_vocab_sizes: list[int]) -> None:
             **{k: (round(v, 6) if isinstance(v, float) else v) for k, v in metrics.items()},
         })
 
-    print(f"Results appended to {cfg.zeroshot_metrics_csv}")
+    logger.info("Results appended to %s", cfg.zeroshot_metrics_csv)
 
 
 def main() -> None:
@@ -153,7 +156,7 @@ def main() -> None:
     cat_vocab_sizes = [len(vocab[f]) for f in cfg.categorical_features]
 
     for strategy in cfg.transfer_strategies:
-        print(f"\n===== Transfer strategy: {strategy} =====")
+        logger.info("===== Transfer strategy: %s =====", strategy)
         if strategy == "zeroshot":
             _run_zeroshot(cfg, cat_vocab_sizes)
         elif strategy in FINETUNE_STRATEGIES:
@@ -164,7 +167,7 @@ def main() -> None:
                 f"{', '.join([*FINETUNE_STRATEGIES, 'zeroshot'])}."
             )
 
-    print("\nDone.")
+    logger.info("Done.")
 
 
 if __name__ == "__main__":

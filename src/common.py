@@ -13,6 +13,7 @@ module-level constants.
 from __future__ import annotations
 
 import csv
+import glob
 import json
 import time
 import unicodedata
@@ -27,6 +28,9 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from .config import Config
+from .logger import AFLogger
+
+logger = AFLogger.get_logger(__name__)
 
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -98,11 +102,29 @@ def build_edge_index(lats: List[float], lons: List[float], knn_k: int) -> torch.
 # ──────────────────────────────────────────────────────────────────────────────
 # Vocabulary
 # ──────────────────────────────────────────────────────────────────────────────
+def resolve_city_parquet_glob(city: str, cfg: Config) -> str:
+    """Return the Parquet glob pattern for *city*, failing fast with a clear
+    error if it matches no files (instead of a raw DuckDB IOException)."""
+    pattern = str(cfg.data_dir / city / "*.parquet")
+    if not glob.glob(pattern):
+        logger.error(
+            "No Parquet files found for city '%s' (pattern: %s). Check that "
+            "'paths.data_dir' and the 'cities' lists in .env.yaml match your "
+            "actual data layout under %s.",
+            city, pattern, cfg.data_dir,
+        )
+        raise FileNotFoundError(
+            f"No Parquet files found for city '{city}' (pattern: {pattern}). "
+            f"Check paths.data_dir and the cities lists in .env.yaml."
+        )
+    return pattern
+
+
 def build_vocabulary(con: duckdb.DuckDBPyConnection, cities: List[str], cfg: Config) -> Vocab:
     """Scan every city and build str→int mapping for each categorical feature."""
     vocab: Vocab = {f: {"<UNK>": 0} for f in cfg.categorical_features}
     for city in cities:
-        path = str(cfg.data_dir / city / "*.parquet")
+        path = resolve_city_parquet_glob(city, cfg)
         for feat in cfg.categorical_features:
             rows = con.execute(
                 f"SELECT DISTINCT CAST({feat} AS VARCHAR) "
@@ -170,7 +192,7 @@ def load_city_data(
     lats       list[float] length N    – station latitudes
     lons       list[float] length N    – station longitudes
     """
-    path = str(cfg.data_dir / city / "*.parquet")
+    path = resolve_city_parquet_glob(city, cfg)
 
     # Cast timestamp to VARCHAR for robust handling of timezone-aware types.
     # ISO strings sort chronologically, which is what we need for the time split.
@@ -253,7 +275,7 @@ def prepare_city_data(
     """
     city_data: Dict[str, dict] = {}
     for city in cities:
-        print(f"  {city:30s}", end="", flush=True)
+        logger.info("Loading city '%s' ...", city)
         X_num, X_cat, Y, timestamps, lats, lons = load_city_data(city, con, vocab, cfg)
         edge_index = build_edge_index(lats, lons, cfg.knn_k)
 
@@ -274,9 +296,9 @@ def prepare_city_data(
             "test_mask":  idx >= n_val,
         }
         E = edge_index.shape[1]
-        print(
-            f"T={T:6d}  N={X_num.shape[1]:4d}  E={E:6d}  "
-            f"train={n_train}  val={n_val - n_train}  test={T - n_val}"
+        logger.info(
+            "  %-30s T=%6d  N=%4d  E=%6d  train=%d  val=%d  test=%d",
+            city, T, X_num.shape[1], E, n_train, n_val - n_train, T - n_val,
         )
     return city_data
 
@@ -305,7 +327,7 @@ def load_city_cache(cities: List[str], cache_dir: Path) -> Dict[str, dict]:
     city_data: Dict[str, dict] = {}
     for city in cities:
         path = city_cache_path(city, cache_dir)
-        print(f"Loading {city}")
+        logger.info("Loading city cache '%s' from %s", city, path)
         z = np.load(path, allow_pickle=False)
         city_data[city] = {
             "X_num":      z["X_num"],
@@ -531,17 +553,17 @@ def compute_metrics(preds: np.ndarray, targets: np.ndarray, cfg: Config) -> Dict
 
 
 def print_metrics(metrics: Dict[str, float], cfg: Config, title: str = "") -> None:
-    if title:
-        print(f"\n  ── {title}")
-    print(f"    {'target':12s}  {'R²':>7}  {'RMSE':>8}  {'MAE':>8}")
-    print(f"    {'─'*12}  {'─'*7}  {'─'*8}  {'─'*8}")
+    lines = [f"── {title}"] if title else []
+    lines.append(f"{'target':12s}  {'R²':>7}  {'RMSE':>8}  {'MAE':>8}")
+    lines.append(f"{'─'*12}  {'─'*7}  {'─'*8}  {'─'*8}")
     for t in cfg.targets:
-        print(
-            f"    {t:12s}  "
+        lines.append(
+            f"{t:12s}  "
             f"{metrics.get(f'{t}_R2',   float('nan')):+7.4f}  "
             f"{metrics.get(f'{t}_RMSE', float('nan')):8.4f}  "
             f"{metrics.get(f'{t}_MAE',  float('nan')):8.4f}"
         )
+    logger.info("\n    ".join(lines))
 
 
 def _log_epoch(
@@ -824,16 +846,12 @@ def run_training(
         scheduler.load_state_dict(ckpt["scheduler"])
         scaler.load_state_dict(ckpt["scaler"])
         start_epoch = ckpt["epoch"] + 1
-        print(f"  Resumed from {ckpt_path.name}  (epoch {ckpt['epoch']}/{n_epochs} done)")
+        logger.info("Resumed from %s (epoch %d/%d done)", ckpt_path.name, ckpt["epoch"], n_epochs)
 
-    sep = "─" * 64
-    print(f"\n{sep}")
-    print(
-        f"  {label}  |  epochs={n_epochs}  lr={lr}  "
-        f"freeze_gat={freeze_gat}  freeze_gat_except_last={freeze_gat_except_last}  "
-        f"freeze_gru={freeze_gru}"
+    logger.info(
+        "%s | epochs=%d lr=%s freeze_gat=%s freeze_gat_except_last=%s freeze_gru=%s",
+        label, n_epochs, lr, freeze_gat, freeze_gat_except_last, freeze_gru,
     )
-    print(sep)
 
     for epoch in range(start_epoch, n_epochs + 1):
         train_loss = train_one_epoch(model, optimizer, scaler, city_data, cfg, epoch, n_epochs)

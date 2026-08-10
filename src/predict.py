@@ -30,6 +30,9 @@ from .common import (
     safe_city_name,
 )
 from .config import load_config
+from .logger import AFLogger
+
+logger = AFLogger.get_logger(__name__)
 
 
 def _resolve_model_path(city: str, model_arg: str, models_dir: Path, foundation_model: Path) -> Tuple[Path, str]:
@@ -242,14 +245,13 @@ def main(argv: List[str] | None = None) -> None:
 
     cfg = load_config()
     if not dataset_cache_ready(cfg):
-        raise SystemExit(
-            f"No dataset cache found under {cfg.dataset_cache_dir}/. "
-            "Run `python main.py data` first."
-        )
+        logger.error("No dataset cache found under %s/. Run `python main.py data` first.", cfg.dataset_cache_dir)
+        raise SystemExit(1)
 
     model_path, model_label = _resolve_model_path(args.city, args.model, cfg.models_dir, cfg.foundation_model)
     if not model_path.exists():
-        raise SystemExit(f"Model file not found: {model_path}")
+        logger.error("Model file not found: %s", model_path)
+        raise SystemExit(1)
 
     vocab = load_vocab(cfg)
     cat_vocab_sizes = [len(vocab[f]) for f in cfg.categorical_features]
@@ -266,7 +268,7 @@ def main(argv: List[str] | None = None) -> None:
 
     if args.output is None:
         default_name = f"predictions_{safe_city_name(args.city)}_{model_label}_{args.split}.parquet"
-        output_path = cfg.models_dir / default_name
+        output_path = cfg.predictions_dir / safe_city_name(args.city) / default_name
     else:
         output_path = Path(args.output).expanduser()
         if not output_path.is_absolute():
@@ -276,8 +278,8 @@ def main(argv: List[str] | None = None) -> None:
     table = _build_export_table(args.city, arrays, cfg)
     pq.write_table(table, output_path, compression="snappy")
 
-    print(f"\nSaved predictions + features to {output_path}")
-    print(f"Rows exported: {table.num_rows:,}")
+    logger.info("Saved predictions + features to %s", output_path)
+    logger.info("Rows exported: %s", f"{table.num_rows:,}")
 
 
 if __name__ == "__main__":

@@ -21,35 +21,44 @@ import duckdb
 
 from .common import build_vocabulary, prepare_city_data, save_city_cache, save_vocab
 from .config import load_config
+from .logger import AFLogger
+
+logger = AFLogger.get_logger(__name__)
 
 
 def main() -> None:
     cfg = load_config()
-    print("Config loaded from .env.yaml")
-    print(f"Cities: {len(cfg.pretrain_cities)} pretrain, "
-          f"{len(cfg.finetune_cities)} fine-tune, {len(cfg.zeroshot_cities)} zero-shot")
+    logger.info("Config loaded from .env.yaml")
+    logger.info(
+        "Cities: %d pretrain, %d fine-tune, %d zero-shot",
+        len(cfg.pretrain_cities), len(cfg.finetune_cities), len(cfg.zeroshot_cities),
+    )
 
     con = duckdb.connect()
 
-    print("\n[1/3]  Building vocabulary over all cities …")
-    vocab = build_vocabulary(con, cfg.all_cities, cfg)
-    for f in cfg.categorical_features:
-        print(f"         {f}: {len(vocab[f])} categories")
+    try:
+        logger.info("[1/3] Building vocabulary over all cities ...")
+        vocab = build_vocabulary(con, cfg.all_cities, cfg)
+        for f in cfg.categorical_features:
+            logger.info("  %s: %d categories", f, len(vocab[f]))
 
-    print("\n[2/3]  Loading + processing data …")
-    print("  Pretrain cities:")
-    pretrain_data = prepare_city_data(cfg.pretrain_cities, con, vocab, cfg)
-    print("  Fine-tune cities:")
-    finetune_data = prepare_city_data(cfg.finetune_cities, con, vocab, cfg)
-    print("  Zero-shot cities:")
-    zeroshot_data = prepare_city_data(cfg.zeroshot_cities, con, vocab, cfg)
+        logger.info("[2/3] Loading + processing data ...")
+        logger.info("Pretrain cities:")
+        pretrain_data = prepare_city_data(cfg.pretrain_cities, con, vocab, cfg)
+        logger.info("Fine-tune cities:")
+        finetune_data = prepare_city_data(cfg.finetune_cities, con, vocab, cfg)
+        logger.info("Zero-shot cities:")
+        zeroshot_data = prepare_city_data(cfg.zeroshot_cities, con, vocab, cfg)
+    except FileNotFoundError as e:
+        logger.error("Dataset creation failed: %s", e)
+        raise SystemExit(1) from e
 
-    print(f"\n[3/3]  Saving dataset cache → {cfg.dataset_cache_dir}/ …")
+    logger.info("[3/3] Saving dataset cache -> %s/ ...", cfg.dataset_cache_dir)
     save_vocab(vocab, cfg)
     save_city_cache(pretrain_data, cfg.dataset_cache_dir)
     save_city_cache(finetune_data, cfg.dataset_cache_dir)
     save_city_cache(zeroshot_data, cfg.dataset_cache_dir)
-    print("  Cache saved.")
+    logger.info("Cache saved.")
 
 
 if __name__ == "__main__":
